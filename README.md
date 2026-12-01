@@ -18,8 +18,8 @@ Wymagania paczki to Windows 10 lub 11 w wersji x64. Instalacja FFmpeg przez
 WinGet wymaga internetu. Gotowa aplikacja konwertuje offline.
 
 EXE jest niepodpisany cyfrowo. Windows może wyświetlić ostrzeżenie SmartScreen.
-Wydanie zawiera sumy SHA-256 paczki i pliku EXE. Przykład sprawdzenia paczki
-w PowerShellu:
+Wydanie zawiera sumy SHA-256 paczki i pliku EXE. Sumę paczki obliczysz
+poniższym poleceniem w PowerShellu.
 
 ```powershell
 Get-FileHash .\GIFConverterAAA-Windows-x64.zip -Algorithm SHA256
@@ -48,7 +48,8 @@ W razie potrzeby `INSTALL.bat` może je doinstalować przez WinGet.
 
 ## Zbudowanie EXE
 
-Na Windowsie x64 z Pythonem x64 wykonaj w PowerShellu:
+Poniższe polecenia są przeznaczone dla PowerShella na Windowsie x64
+z zainstalowanym Pythonem x64.
 
 ```powershell
 python -m venv .venv
