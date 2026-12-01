@@ -14,19 +14,32 @@ from pathlib import Path
 from fractions import Fraction
 
 ROOT = Path(sys.executable if getattr(sys, 'frozen', False) else __file__).resolve().parent
+BUNDLED_TOOLS = Path(__file__).resolve().parent / 'ffmpeg-tools'
 FLAGS = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 
 
 def executable(name):
     suffix = '.exe' if os.name == 'nt' else ''
-    for p in (ROOT / (name + suffix), ROOT / 'bin' / (name + suffix), ROOT / 'ffmpeg' / 'bin' / (name + suffix), Path(os.environ.get('LOCALAPPDATA', str(ROOT))) / 'Microsoft' / 'WinGet' / 'Links' / (name + suffix)):
-        if p.is_file(): return str(p)
-    found = shutil.which(name)
-    if found: return found
+    filename = name + suffix
+    winget_roots = []
     if os.name == 'nt':
-        base = Path(os.environ.get('LOCALAPPDATA', str(ROOT))) / 'Microsoft' / 'WinGet' / 'Packages'
-        for p in base.glob('Gyan.FFmpeg*/*/bin/' + name + suffix):
-            if p.is_file(): return str(p)
+        for variable, folder in (('LOCALAPPDATA', 'Microsoft/WinGet'), ('ProgramFiles', 'WinGet')):
+            base = os.environ.get(variable)
+            if base:
+                winget_roots.append(Path(base) / folder)
+    directories = [BUNDLED_TOOLS, ROOT, ROOT / 'bin', ROOT / 'ffmpeg' / 'bin']
+    directories.extend(root / 'Links' for root in winget_roots)
+    for folder in directories:
+        candidate = folder / filename
+        if candidate.is_file():
+            return str(candidate)
+    found = shutil.which(name)
+    if found:
+        return found
+    for root in winget_roots:
+        for candidate in (root / 'Packages').glob(f'Gyan.FFmpeg*/*/bin/{filename}'):
+            if candidate.is_file():
+                return str(candidate)
     return None
 
 

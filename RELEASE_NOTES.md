@@ -1,12 +1,10 @@
-Pierwsze publiczne wydanie GIF Converter AAA dla Windows x64.
+GIF Converter AAA 2026.12.2 dla Windows x64.
 
-- Zawiera konwerter w postaci EXE, obsługę kolejki i przycinanie z podglądem.
-- Motyw jasny, ciemny lub systemowy działa również na pasku tytułu.
-- Paczka ZIP zawiera instrukcję, licencje i opcjonalny skrypt instalacji FFmpeg.
+- EXE zawiera FFmpeg, FFprobe, Python i Tcl/Tk. Konwerter uruchamia się offline.
+- W kompilacjach uruchamianych z kodu pliki dodane przed wykryciem FFmpeg
+  pozostają w kolejce. Po znalezieniu FFmpeg program odczytuje je automatycznie.
+- Paczka ZIP zawiera licencje oraz odpowiadające źródła FFmpeg i zlib.
 
-Pobierz `GIFConverterAAA-Windows-x64.zip`, rozpakuj ją i uruchom
-`GIFConverterAAA.exe`. Jeśli aplikacja wymaga FFmpeg, w paczce jest
-`Install-FFmpeg.bat`. Sam plik EXE jest dostępny dla osób, które mają już
-FFmpeg i FFprobe. Plik `SHA256SUMS.txt` zawiera sumy kontrolne obu plików.
-
+Rozpakuj `GIFConverterAAA-Windows-x64.zip` i uruchom `GIFConverterAAA.exe`.
+Plik `SHA256SUMS.txt` zawiera sumy kontrolne plików wydania.
 EXE jest niepodpisany cyfrowo.

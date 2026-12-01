@@ -6,16 +6,14 @@ lub limit pliku. Filmy pozostają na komputerze.
 
 ## Pobieranie i uruchomienie
 
-1. Pobierz paczkę `GIFConverterAAA-Windows-x64.zip` z [GitHub Releases](https://github.com/bartekmnemo/gif-converter-aaa/releases/latest).
-2. Rozpakuj ją i uruchom `GIFConverterAAA.exe`. Paczka zawiera środowisko Pythona.
-3. Przy pierwszym uruchomieniu, jeśli aplikacja zgłosi brak FFmpeg, zamknij ją
-   i uruchom dołączony `Install-FFmpeg.bat`. Skrypt pobiera FFmpeg i FFprobe
-   przez WinGet po potwierdzeniu. Następnie otwórz ponownie EXE. Ręczna
-   alternatywa to umieszczenie `ffmpeg.exe` i `ffprobe.exe` obok aplikacji
-   albo wskazanie `ffmpeg.exe` przyciskiem **FFmpeg** w oknie.
+Pobierz `GIFConverterAAA-Windows-x64.zip` z [najnowszego wydania](https://github.com/bartekmnemo/gif-converter-aaa/releases/latest).
+Rozpakuj paczkę i uruchom `GIFConverterAAA.exe`.
+Możesz też uruchomić sam plik EXE. Zawiera FFmpeg, FFprobe, Pythona i Tcl/Tk.
+Do uruchomienia wystarczy Windows 10 lub 11 w wersji x64. Program działa
+offline i podczas startu rozpakowuje własne składniki do katalogu tymczasowego.
 
-Wymagania paczki to Windows 10 lub 11 w wersji x64. Instalacja FFmpeg przez
-WinGet wymaga internetu. Gotowa aplikacja konwertuje offline.
+Archiwum źródeł FFmpeg i zlib dołączono do ZIP-a. Można je również zapisać
+z poziomu EXE przez **Zaawansowane → Zapisz źródła FFmpeg i zlib**.
 
 EXE jest niepodpisany cyfrowo. Windows może wyświetlić ostrzeżenie SmartScreen.
 Wydanie zawiera sumy SHA-256 paczki i pliku EXE. Sumę paczki obliczysz
@@ -49,7 +47,7 @@ W razie potrzeby `INSTALL.bat` może je doinstalować przez WinGet.
 ## Zbudowanie EXE
 
 Poniższe polecenia są przeznaczone dla PowerShella na Windowsie x64
-z zainstalowanym Pythonem x64.
+z zainstalowanym Pythonem x64. Przygotuj najpierw [FFmpeg i zlib](FFMPEG_BUILD.md).
 
 ```powershell
 python -m venv .venv

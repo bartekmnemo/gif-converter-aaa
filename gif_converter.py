@@ -5,6 +5,7 @@ import json
 import math
 import os
 import queue
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -39,6 +40,8 @@ PRESETS = {
     'Pixel art': ('', '12', 'Wyłączony', True),
 }
 SUPPORTED = '*.mp4 *.mov *.mkv *.avi *.webm *.m4v *.wmv *.mpeg *.mpg *.gif *.m2ts *.mts'
+WAITING_FOR_FFMPEG = 'Brak FFmpeg'
+BUNDLED_SOURCE = Path(__file__).resolve().parent / 'notices' / 'FFmpeg-and-zlib-source.zip'
 
 
 @dataclass
@@ -112,6 +115,7 @@ class App:
         self.running = False
         self.closing = False
         self.checking_dependencies = False
+        self.dependency_timer = None
         self.clips = {}
         self.paths = set()
         self.next_id = 0
@@ -157,12 +161,7 @@ class App:
         self.batch_progress = tk.DoubleVar()
         self.file_progress = tk.DoubleVar()
         self.range_pos = tk.DoubleVar()
-        self.ffmpeg = executable('ffmpeg')
-        self.ffprobe = executable('ffprobe')
-        saved_ffmpeg = self.pref.get('ffmpeg')
-        if isinstance(saved_ffmpeg, str) and Path(saved_ffmpeg).is_file():
-            adjacent = self.adjacent_probe(Path(saved_ffmpeg))
-            self.ffmpeg, self.ffprobe = saved_ffmpeg, adjacent or self.ffprobe
+        self.ffmpeg, self.ffprobe = self.find_dependencies()
         self.colors = apply_style(root, self.mode)
         self.icon = self.create_icon()
         root.iconphoto(True, self.icon)
@@ -506,12 +505,58 @@ class App:
 
     def refresh_dependencies(self):
         if not (self.ffmpeg and self.ffprobe):
-            installer = 'Install-FFmpeg.bat z paczki ZIP' if getattr(sys, 'frozen', False) else 'INSTALL.bat'
-            self.status.set(f'Wskaż FFmpeg lub uruchom {installer}, aby zainstalować narzędzia.')
+            if getattr(sys, 'frozen', False):
+                self.status.set('Brak FFmpeg. Użyj pełnej paczki Windows lub wskaż ffmpeg.exe.')
+            else:
+                self.status.set('Brak FFmpeg. Uruchom INSTALL.bat lub wskaż ffmpeg.exe.')
             self.dep_btn.configure(text='Ustaw FFmpeg…')
+            self.schedule_dependency_detection()
         else:
             self.dep_btn.configure(text='FFmpeg')
         self.refresh_actions()
+
+    def find_dependencies(self):
+        saved = self.pref.get('ffmpeg')
+        ffmpeg = saved if isinstance(saved, str) and Path(saved).is_file() else executable('ffmpeg')
+        partner = self.adjacent_probe(Path(ffmpeg)) if ffmpeg else None
+        return ffmpeg, partner or executable('ffprobe')
+
+    def schedule_dependency_detection(self):
+        if self.dependency_timer is None and any(
+                clip.status == WAITING_FOR_FFMPEG for clip in self.clips.values()):
+            self.dependency_timer = self.root.after(2000, self.retry_dependency_detection)
+
+    def retry_dependency_detection(self):
+        self.dependency_timer = None
+        if self.ffmpeg and self.ffprobe:
+            return
+        if not self.checking_dependencies and self.detect_dependencies():
+            return
+        self.schedule_dependency_detection()
+
+    def detect_dependencies(self):
+        ffmpeg, ffprobe = self.find_dependencies()
+        if not (ffmpeg and ffprobe):
+            return False
+        self.ffmpeg, self.ffprobe = ffmpeg, ffprobe
+        self.use_dependencies()
+        return True
+
+    def use_dependencies(self):
+        started = False
+        for row, clip in self.clips.items():
+            if clip.status == WAITING_FOR_FFMPEG:
+                clip.status = 'Odczyt…'
+                self.update_row(row)
+                self.probe_jobs.put((row, clip.path, self.ffprobe))
+                started = True
+        if started:
+            self.show_selection()
+            self.status.set('Odczytywanie informacji o plikach…')
+        else:
+            self.status.set('FFmpeg i FFprobe są gotowe.')
+            self.request_preview()
+        self.refresh_dependencies()
 
     def adjacent_probe(self, ffmpeg):
         path = ffmpeg.with_name('ffprobe.exe' if os.name == 'nt' else 'ffprobe')
@@ -519,6 +564,8 @@ class App:
 
     def choose_ffmpeg(self):
         if self.running or self.checking_dependencies:
+            return
+        if not (self.ffmpeg and self.ffprobe) and self.detect_dependencies():
             return
         path = filedialog.askopenfilename(parent=self.root, title='Wskaż program FFmpeg',
                                           filetypes=[('FFmpeg', 'ffmpeg.exe ffmpeg'), ('Wszystkie pliki', '*')])
@@ -570,9 +617,9 @@ class App:
             if paths:
                 self.status.set('Poczekaj na zakończenie konwersji, aby dodać pliki.')
             return
-        if not (self.ffmpeg and self.ffprobe):
-            self.refresh_dependencies()
-            return
+        if not (self.ffmpeg and self.ffprobe) and not self.checking_dependencies:
+            self.detect_dependencies()
+        ready = bool(self.ffmpeg and self.ffprobe)
         added = []
         for raw in paths:
             try:
@@ -589,17 +636,21 @@ class App:
             row = str(self.next_id)
             self.paths.add(path)
             clip = self.clips[row] = Clip(path)
+            if not ready:
+                clip.status = WAITING_FOR_FFMPEG
             self.tree.insert('', 'end', iid=row, values=(clip.path.name, '—', clip.status))
-            self.probe_jobs.put((row, path, self.ffprobe))
+            if ready:
+                self.probe_jobs.put((row, path, self.ffprobe))
             added.append(row)
         if added:
             if not self.tree.selection():
                 self.tree.selection_set(added[0])
                 self.tree.see(added[0])
-            self.status.set('Odczytywanie informacji o plikach…')
-        else:
+            if ready:
+                self.status.set('Odczytywanie informacji o plikach…')
+        elif ready:
             self.status.set('Brak nowych plików do dodania.')
-        self.refresh_actions()
+        self.refresh_dependencies()
 
     def probe_loop(self):
         while True:
@@ -667,12 +718,21 @@ class App:
             self.draw_preview('Ładowanie klatki…')
             self.request_preview()
         else:
-            self.preview_info.set('Tu pojawi się podgląd i przycinanie.' if not clip
-                                  else ('Nie można odczytać filmu.' if clip.detail else 'Odczytywanie filmu…'))
+            if not clip:
+                message = 'Wybierz film z kolejki'
+                info_text = 'Tu pojawi się podgląd i przycinanie.'
+            elif clip.status == WAITING_FOR_FFMPEG:
+                message = 'Podgląd będzie dostępny po ustawieniu FFmpeg'
+                info_text = 'Plik jest w kolejce. Do odczytu potrzebne są FFmpeg i FFprobe.'
+            elif clip.detail:
+                message = 'Brak podglądu'
+                info_text = 'Nie można odczytać filmu.'
+            else:
+                message = info_text = 'Odczytywanie filmu…'
+            self.preview_info.set(info_text)
             self.position_label.set('—')
             self.invalidate_preview()
-            self.draw_preview('Wybierz film z kolejki' if not clip else
-                              ('Brak podglądu' if clip.detail else 'Odczytywanie filmu…'))
+            self.draw_preview(message)
         self.show_range_message()
         self.update_export_summary()
 
@@ -933,12 +993,29 @@ class App:
         self.label(panel, 'Tryb pixel art').grid(row=6, column=0, sticky='w', pady=4)
         ttk.Checkbutton(panel, text='Ostre krawędzie pikseli', variable=self.pixel,
                         command=self.export_changed).grid(row=6, column=1, sticky='w')
+        next_row = 7
+        if BUNDLED_SOURCE.is_file():
+            ttk.Button(panel, text='Zapisz źródła FFmpeg i zlib…',
+                       command=lambda: self.save_bundled_source(window)).grid(
+                           row=next_row, column=0, columnspan=2, sticky='w', pady=(13, 0))
+            next_row += 1
         close = ttk.Button(panel, text='Gotowe', style='Accent.TButton', command=window.destroy)
-        close.grid(row=7, column=1, sticky='e', pady=(13, 0))
+        close.grid(row=next_row, column=1, sticky='e', pady=(13, 0))
         window.bind('<Escape>', lambda _: window.destroy())
         window.wait_visibility()
         window.grab_set()
         close.focus_set()
+
+    def save_bundled_source(self, parent):
+        destination = filedialog.asksaveasfilename(
+            parent=parent, title='Zapisz źródła FFmpeg i zlib', initialfile=BUNDLED_SOURCE.name,
+            defaultextension='.zip', filetypes=[('Archiwum ZIP', '*.zip')],
+        )
+        if destination:
+            try:
+                shutil.copyfile(BUNDLED_SOURCE, destination)
+            except OSError as error:
+                messagebox.showerror('Nie można zapisać źródeł', str(error), parent=parent)
 
     def config(self):
         config = {key: val.get().strip() for key, val in self.vars.items()}
@@ -1133,12 +1210,11 @@ class App:
             self.status.set('Nie udało się ustawić FFmpeg.')
             self.log(problem)
             messagebox.showerror('FFmpeg', problem, parent=self.root)
+            self.refresh_dependencies()
         else:
             self.ffmpeg, self.ffprobe = ffmpeg, ffprobe
             self.save_preferences(ffmpeg=ffmpeg)
-            self.status.set('FFmpeg i FFprobe są gotowe.')
-            self.request_preview()
-        self.refresh_dependencies()
+            self.use_dependencies()
 
     def set_phase(self, name, attempt, settings, determinate):
         if not self.cancel.is_set():
@@ -1235,7 +1311,8 @@ class App:
     def destroy(self):
         self.probe_jobs.put(None)
         self.invalidate_preview()
-        for timer in (self.poll_timer, self.system_theme_timer, self.titlebar_timer, self.input_timer):
+        for timer in (self.poll_timer, self.system_theme_timer, self.titlebar_timer, self.input_timer,
+                      self.dependency_timer):
             if timer is not None:
                 self.root.after_cancel(timer)
         self.root.destroy()
