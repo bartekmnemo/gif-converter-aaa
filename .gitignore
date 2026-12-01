@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.venv/
+.build/
+dist/
+build/
+*.spec
+.env
+.env.*
+.gh-auth/
+ffmpeg/
+bin/
+ffmpeg.exe
+ffprobe.exe
+preferences.json
